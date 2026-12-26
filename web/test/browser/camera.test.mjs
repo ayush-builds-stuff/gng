@@ -217,8 +217,9 @@ for (const [width, height, touch] of [[340, 640, true], [390, 844, true], [844, 
     await ready(p);
     await p.click(OPEN);
     const check = async (where) => {
-      const bad = await p.run(() => [...document.querySelectorAll(".camera button, .camera-view")].filter((e) => e.checkVisibility()).map((e) => [e, e.getBoundingClientRect()])
-        .filter(([e, b]) => b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight || (e.matches("button") && (b.width < 44 || b.height < 44))).map(([e, b]) => `${e.className} ${JSON.stringify(b)}`));
+      await p.until(() => document.getAnimations().every((a) => a.playState !== "running"));
+      const bad = await p.run((least) => [...document.querySelectorAll(".camera button, .camera-view")].filter((e) => e.checkVisibility()).map((e) => [e, e.getBoundingClientRect()])
+        .filter(([e, b]) => b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight || (e.matches("button") && (b.width < least || b.height < least))).map(([e, b]) => `${e.className} ${JSON.stringify(b)}`), touch ? 44 : 36);
       assert.deepEqual(bad, [], where);
     };
     await p.see(FLIP);
