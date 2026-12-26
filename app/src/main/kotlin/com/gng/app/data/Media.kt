@@ -20,6 +20,7 @@ import com.gng.app.crypto.hex
 import com.gng.app.crypto.randomBytes
 import com.gng.app.crypto.sha256
 import com.gng.app.crypto.unb64
+import com.gng.core.CapturedPhotos
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,12 @@ class MediaRepository(
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val inFlight = ConcurrentHashMap<String, Mutex>()
     private val dir get() = File(context.cacheDir, "media").apply { mkdirs() }
+
+    /** Pictures taken with the camera for a chat, until they're sent. */
+    val captured = CapturedPhotos(File(context.cacheDir, "camera"))
+
+    /** The address the camera app writes [file] to. */
+    fun cameraUri(file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 
     // --- picking & preparing ---------------------------------------------------------
 

@@ -176,7 +176,7 @@ Friends get gng from GitHub Releases, so the app updates itself from there (see 
 - [x] iMessage-style status under your latest message: Sending… → Sent → Delivered → Read 10:42 / Read by Aman, Riya; per-person Info sheet
 - [x] Tapback reactions (one per person, like iMessage); double-tap for ❤️
 - [x] Telegram-style replies: swipe right on a message, tap the quote to jump to the original
-- [x] Photos (compressed, blurred preview while loading, zoomable viewer, save to gallery) and files up to 25 MB
+- [x] Photos, from the gallery or taken with the camera button in the message box (compressed, blurred preview while loading, zoomable viewer, save to gallery) and files up to 25 MB
 - [x] Stickers: import from WhatsApp's stickers folder, `.wastickers` packs, images, or "share to gng"; save stickers others send
 - [x] Local message cache, optimistic sending, infinite scroll, catch-up after reconnecting
 - [x] Push notifications with inline reply and mark-as-read; global switch, per-chat mute, preview toggle, read-receipt toggle
@@ -185,7 +185,7 @@ Friends get gng from GitHub Releases, so the app updates itself from there (see 
 - [x] Polls with one or several answers; votes are encrypted
 - [x] Pinned messages (up to 3 per chat) and search inside a chat (on the phone, since the server can't read messages)
 - [x] Channels: a channel is a conversation with a `parent_id`, whose members and roles are always the gang's (0017)
-- [x] gng in the browser (`web/`): chats, DMs, voice notes, polls, pins, search, plans and exams, calls, the map,
+- [x] gng in the browser (`web/`): chats, DMs, camera, voice notes, polls, pins, search, plans and exams, calls, the map,
   classes, shared notes, stickers (synced with the phone), GIFs from GIPHY and contacts. Ringing and check-ins while gng is closed are only in the app
 - [x] Reminders 30 minutes before plans and the evening before exams (`pg_cron`)
 

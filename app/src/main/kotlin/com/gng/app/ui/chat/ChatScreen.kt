@@ -180,6 +180,7 @@ data class ChatActions(
     val onDiscard: (ChatMessage) -> Unit = {},
     val onLoadOlder: () -> Unit = {},
     val onPhotos: () -> Unit = {},
+    val onCamera: () -> Unit = {},
     val onFile: () -> Unit = {},
     val onSticker: (File) -> Unit = {},
     val onGif: (Payload) -> Unit = {},
@@ -251,6 +252,26 @@ fun ChatScreen(
     }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::sendFile) }
 
+    // The phone's own camera app takes the picture; it goes to the chat when you accept it there.
+    // Saveable, because Android may close gng while the camera is open.
+    var photoName by rememberSaveable { mutableStateOf<String?>(null) }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        photoName?.let { vm.onPhotoTaken(it, taken) }
+        photoName = null
+    }
+    fun openCamera() {
+        val (name, uri) = vm.newPhoto()
+        photoName = name
+        runCatching { takePhoto.launch(uri) }.onFailure {
+            photoName = null
+            vm.error = "Couldn't open the camera"
+        }
+    }
+    // gng has the camera permission for calls, and then Android wants it granted for this too.
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) openCamera() else vm.error = "Allow the camera in Android's settings to take photos"
+    }
+
     // "Tap to join" on a call: needs the mic, then opens the call screen.
     var callToJoin by remember { mutableStateOf<String?>(null) }
     fun openCallScreen() = context.startActivity(CallActivity.intent(context, callToJoin ?: "", CallActivity.ACTION_SHOW))
@@ -269,6 +290,16 @@ fun ChatScreen(
             override suspend fun load(ref: MediaRef) = vm.mediaFile(ref)
             override val voice = c.voicePlayer
         }
+    }
+
+    vm.unsentPhotos.firstOrNull()?.let { photo ->
+        AlertDialog(
+            onDismissRequest = {}, // the only copy: ask for a clear answer
+            title = { Text("Photo not sent") },
+            text = { Text("Check your connection and try again. Discarding deletes the photo.") },
+            confirmButton = { TextButton(onClick = { vm.retryPhoto(photo) }) { Text("Try again") } },
+            dismissButton = { TextButton(onClick = { vm.discardPhoto(photo) }) { Text("Discard") } },
+        )
     }
 
     ChatContent(
@@ -295,6 +326,13 @@ fun ChatScreen(
             onDiscard = { vm.discard(it) },
             onLoadOlder = vm::loadOlder,
             onPhotos = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onCamera = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    openCamera()
+                } else {
+                    askCamera.launch(Manifest.permission.CAMERA)
+                }
+            },
             onFile = { pickFile.launch(arrayOf("*/*")) },
             onSticker = vm::sendSticker,
             onGif = { vm.sendGif(it) },
@@ -626,6 +664,7 @@ fun ChatContent(
                 },
                 onFocused = { stickersOpen = false },
                 onPhotos = actions.onPhotos,
+                onCamera = actions.onCamera,
                 onFile = actions.onFile,
                 onPoll = { writingPoll = true },
                 recording = state.recording,
@@ -860,6 +899,7 @@ private fun Composer(
     stickersOpen: Boolean,
     onToggleStickers: () -> Unit,
     onPhotos: () -> Unit,
+    onCamera: () -> Unit,
     onFile: () -> Unit,
     onPoll: () -> Unit,
     onSend: () -> Unit,
@@ -894,7 +934,7 @@ private fun Composer(
             TextField(
                 value = draft,
                 onValueChange = onDraft,
-                placeholder = { Text(placeholder) },
+                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 maxLines = 5,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
@@ -903,8 +943,14 @@ private fun Composer(
                     unfocusedIndicatorColor = Color.Transparent,
                 ),
                 trailingIcon = {
-                    IconButton(onClick = onToggleStickers) {
-                        GngIcon(GngIcons.Mood, if (stickersOpen) "Hide stickers and GIFs" else "Stickers and GIFs", tint = if (stickersOpen) scheme.primary else scheme.onSurfaceVariant)
+                    Row {
+                        // Makes room for the text once you're writing.
+                        if (draft.text.isBlank() && !editing) {
+                            IconButton(onClick = onCamera) { GngIcon(GngIcons.PhotoCamera, "Take a photo", tint = scheme.onSurfaceVariant) }
+                        }
+                        IconButton(onClick = onToggleStickers) {
+                            GngIcon(GngIcons.Mood, if (stickersOpen) "Hide stickers and GIFs" else "Stickers and GIFs", tint = if (stickersOpen) scheme.primary else scheme.onSurfaceVariant)
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
