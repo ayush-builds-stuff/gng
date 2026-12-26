@@ -44,6 +44,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
+/** A photo from the camera that couldn't be uploaded. There's no other copy, so it's kept to try again. */
+class UnsentPhoto(val file: File, val payload: Payload)
+
 /** What the little line under your latest message says, iMessage style. */
 data class Receipt(val label: String, val failed: Boolean = false)
 
@@ -71,6 +74,8 @@ class ChatViewModel(private val c: AppContainer, private val ctx: GroupContext) 
     var reachedStart by mutableStateOf(false)
         private set
     var uploads by mutableIntStateOf(0)
+        private set
+    var unsentPhotos by mutableStateOf<List<UnsentPhoto>>(emptyList())
         private set
     /** A message request someone sent me: I can read it, and accept or decline. */
     var incomingRequest by mutableStateOf(ctx.group.isRequestFor(myId))
@@ -544,6 +549,49 @@ class ChatViewModel(private val c: AppContainer, private val ctx: GroupContext) 
             val image = c.media.prepareImage(picked.bytes)
             base.copy(media = c.media.upload(groupId, image.bytes, "image/jpeg", picked.name, image.width, image.height, image.thumb))
         }
+    }
+
+    // --- the camera ---------------------------------------------------------------------
+
+    /** An empty file for the camera app to fill, and its address. */
+    fun newPhoto(): Pair<String, Uri> = c.media.captured.next().let { it.name to c.media.cameraUri(it) }
+
+    /** Back from the camera: sends the picture called [name], if one was [taken]. */
+    fun onPhotoTaken(name: String, taken: Boolean) {
+        val file = if (taken) c.media.captured.taken(name) else null
+        if (file == null) {
+            c.media.captured.discard(name)
+            if (taken) error = "The camera didn't save the photo"
+            return
+        }
+        sendPhoto(UnsentPhoto(file, withReply(Payload("image"))))
+    }
+
+    private fun sendPhoto(photo: UnsentPhoto) {
+        uploads++
+        viewModelScope.launch {
+            runCatching {
+                val image = c.media.prepareImage(withContext(Dispatchers.IO) { photo.file.readBytes() })
+                photo.payload.copy(media = c.media.upload(groupId, image.bytes, "image/jpeg", null, image.width, image.height, image.thumb))
+            }.onSuccess {
+                photo.file.delete()
+                send(it)
+            }.onFailure {
+                error = it.friendly()
+                unsentPhotos = unsentPhotos + photo
+            }
+            uploads--
+        }
+    }
+
+    fun retryPhoto(photo: UnsentPhoto) {
+        unsentPhotos = unsentPhotos - photo
+        sendPhoto(photo)
+    }
+
+    fun discardPhoto(photo: UnsentPhoto) {
+        unsentPhotos = unsentPhotos - photo
+        photo.file.delete()
     }
 
     fun sendFile(uri: Uri) {
