@@ -46,7 +46,7 @@ before(async () => {
   base = `http://localhost:${http.address().port}/`;
   profile = mkdtempSync(join(tmpdir(), "gng-chrome-"));
   chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--mute-audio",
-    "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
+    "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=device-count=2", "--autoplay-policy=no-user-gesture-required", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
   const portFile = join(profile, "DevToolsActivePort");
   for (let i = 0; i < 150 && !(existsSync(portFile) && readFileSync(portFile, "utf8").includes("\n/")); i++) await sleep(100);
   const [port, path] = readFileSync(portFile, "utf8").split("\n");

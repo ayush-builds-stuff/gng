@@ -1,6 +1,7 @@
 // One open conversation: its messages, the composer, pins and search.
 import { attempt, avatar, busyButton, confirmSheet, friendly, h, icon, iconButton, menu, sheet, toast } from "./ui.js";
 import * as f from "./format.js";
+import { openCamera } from "./camera.js";
 import { preparePhoto, record, stopPlayback, voicePlayer } from "./media.js";
 
 const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥", "🙏", "💀"];
@@ -91,6 +92,7 @@ export class Chat {
     this.resizer.disconnect();
     drafts.set(this.id, this.edit ? "" : this.input.value);
     this.recording?.cancel();
+    this.closeCamera?.();
     this.typing?.close();
     stopPlayback();
   }
@@ -500,7 +502,7 @@ export class Chat {
     this.files = h("input", { type: "file", multiple: true, hidden: true, onchange: () => { this.sendFiles([...this.files.files]); this.files.value = ""; } });
     this.composer.replaceChildren(this.files, iconButton("add", "Attach", (e) => menu(e.currentTarget, [
       ["photo_library", "Photos and files", () => this.files.click()], ["bar_chart", "Poll", () => this.newPoll()],
-    ])), this.input, this.sendButton);
+    ])), this.input, iconButton("photo_camera", "Take a photo", () => this.takePhoto()), this.sendButton);
     this.resize();
   }
   resize() {
@@ -634,9 +636,7 @@ export class Chat {
       await attempt(async () => {
         if (file.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
         if (/^image\/(jpeg|png|webp|heic|avif|bmp|gif)/.test(file.type)) {
-          const p = await preparePhoto(file);
-          const media = await this.be.upload(this.id, p.bytes, "image/jpeg", { w: p.w, h: p.h, thumb: p.thumb });
-          await this.post({ t: "image", ...reply, media });
+          await this.post({ t: "image", ...reply, media: await this.uploadPhoto(file) });
         } else {
           const media = await this.be.upload(this.id, new Uint8Array(await file.arrayBuffer()), file.type || "application/octet-stream", { name: file.name });
           await this.post({ t: "file", ...reply, media });
@@ -644,6 +644,17 @@ export class Chat {
       });
       note.remove();
     }
+  }
+
+  async uploadPhoto(file) {
+    const p = await preparePhoto(file);
+    return this.be.upload(this.id, p.bytes, "image/jpeg", { w: p.w, h: p.h, thumb: p.thumb });
+  }
+  takePhoto() {
+    this.closeCamera = openCamera(async (picture, cancelled) => {
+      const media = await this.uploadPhoto(picture);
+      if (!cancelled()) this.post({ t: "image", media });
+    }, () => { this.closeCamera = null; });
   }
 
   async startRecording() {
