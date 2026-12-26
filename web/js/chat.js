@@ -1,6 +1,7 @@
 // One open conversation: its messages, the composer, pins and search.
 import { attempt, avatar, busyButton, confirmSheet, field, friendly, h, icon, iconButton, keepChildren, menu, sheet, toast } from "./ui.js";
 import * as f from "./format.js";
+import { openCamera } from "./camera.js";
 import { isGiphy } from "./giphy.js";
 import * as library from "./library.js";
 import { prepareGif, preparePhoto, record, stopPlayback, voicePlayer } from "./media.js";
@@ -107,6 +108,7 @@ export class Chat {
     this.recording?.cancel();
     this.typing?.close();
     this.closePicker?.();
+    this.closeCamera?.();
     stopPlayback();
   }
 
@@ -559,7 +561,8 @@ export class Chat {
     this.files = h("input", { type: "file", multiple: true, hidden: true, onchange: () => { this.sendFiles([...this.files.files]); this.files.value = ""; } });
     this.composer.replaceChildren(this.files, iconButton("add", "Attach", (e) => menu(e.currentTarget, [
       ["photo_library", "Photos and files", () => this.files.click()], ["person", "Contact", () => this.newContact()], ["bar_chart", "Poll", () => this.newPoll()],
-    ])), this.input, this.moodButton = iconButton("mood", "Emojis, stickers and GIFs", () => this.togglePicker()), this.sendButton);
+    ])), this.input, this.moodButton = iconButton("mood", "Emojis, stickers and GIFs", () => this.togglePicker()),
+      iconButton("photo_camera", "Take a photo", () => this.takePhoto(), "camera-button"), this.sendButton);
     this.resize();
   }
   async togglePicker() {
@@ -595,6 +598,7 @@ export class Chat {
     this.input.style.height = Math.min(this.input.scrollHeight, 180) + "px";
     if (!this.sendButton) return;
     const writing = this.edit || this.input.value.trim();
+    this.composer.classList.toggle("writing", !!writing);
     this.sendButton.replaceChildren(icon(this.edit ? "check" : writing ? "send" : "mic"));
     this.sendButton.ariaLabel = this.sendButton.title = this.edit ? "Save" : writing ? "Send" : "Record a voice message";
   }
@@ -724,9 +728,7 @@ export class Chat {
           await this.sendGif(file, reply);
           library.keep(this.app.libraryId, "gif", file).catch(() => {});
         } else if (/^image\/(jpeg|png|webp|heic|avif|bmp)/.test(file.type)) {
-          const p = await preparePhoto(file);
-          const media = await this.be.upload(this.id, p.bytes, "image/jpeg", { w: p.w, h: p.h, thumb: p.thumb });
-          await this.post({ t: "image", ...reply, media });
+          await this.post({ t: "image", ...reply, media: await this.uploadPhoto(file) });
         } else {
           const media = await this.be.upload(this.id, new Uint8Array(await file.arrayBuffer()), file.type || "application/octet-stream", { name: file.name });
           await this.post({ t: "file", ...reply, media });
@@ -734,6 +736,17 @@ export class Chat {
       });
       note.remove();
     }
+  }
+
+  async uploadPhoto(file) {
+    const p = await preparePhoto(file);
+    return this.be.upload(this.id, p.bytes, "image/jpeg", { w: p.w, h: p.h, thumb: p.thumb });
+  }
+  takePhoto() {
+    this.closeCamera = openCamera(async (picture, cancelled) => {
+      const media = await this.uploadPhoto(picture);
+      if (!cancelled()) this.post({ t: "image", media });
+    }, () => { this.closeCamera = null; });
   }
 
   async startRecording() {

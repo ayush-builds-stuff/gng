@@ -46,7 +46,7 @@ before(async () => {
   base = `http://localhost:${http.address().port}/`;
   profile = mkdtempSync(join(tmpdir(), "gng-chrome-"));
   chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--mute-audio",
-    "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required",
+    "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=device-count=2", "--autoplay-policy=no-user-gesture-required",
     // A mouse, even on a machine without one (like GitHub's): otherwise the site acts as on a phone. Tests of phones emulate touch.
     "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
     ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
